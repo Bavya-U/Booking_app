@@ -1,0 +1,91 @@
+import React, { useEffect, useState } from "react";
+import { db } from "../firebase";
+import { collection, getDocs, doc, getDoc, deleteDoc } from "firebase/firestore";
+
+const AdminAllBookings = () => {
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchBookings = async () => {
+      setLoading(true);
+      try {
+        const snap = await getDocs(collection(db, "bookings"));
+
+        const data = await Promise.all(
+          snap.docs.map(async (d) => {
+            const booking = { id: d.id, ...d.data() };
+            if (booking.service_id) {
+              const serviceRef = doc(db, "services", booking.service_id);
+              const serviceSnap = await getDoc(serviceRef);
+              if (serviceSnap.exists()) booking.serviceName = serviceSnap.data().name;
+            }
+            return booking;
+          })
+        );
+
+        setBookings(data);
+      } catch (err) {
+        console.error("Error fetching bookings:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchBookings();
+  }, []);
+
+  const cancelBooking = async (id) => {
+    if (!window.confirm("Cancel this booking?")) return;
+    try {
+      await deleteDoc(doc(db, "bookings", id));
+      setBookings((prev) => prev.filter((b) => b.id !== id));
+      alert("Booking cancelled");
+    } catch (err) {
+      alert("Cancel failed");
+    }
+  };
+
+  if (loading) return <p style={{ textAlign: "center" }}>Loading...</p>;
+
+  return (
+    <div style={{ maxWidth: 900, margin: "2rem auto", padding: "1rem" }}>
+      <h2>All Bookings</h2>
+      {bookings.length === 0 ? (
+        <p>No bookings found.</p>
+      ) : (
+        <table width="100%" border="1" cellPadding="8" style={{ borderCollapse: "collapse" }}>
+          <thead style={{ background: "#f5f5f5" }}>
+            <tr>
+              <th>Booking ID</th>
+              <th>User ID</th>
+              <th>Service</th>
+              <th>Date</th>
+              <th>Slot</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bookings.map((b) => (
+              <tr key={b.id}>
+                <td>{b.id}</td>
+                <td>{b.user_id}</td>
+                <td>{b.serviceName || b.service_id}</td>
+                <td>{b.date}</td>
+                <td>{b.slot}</td>
+                <td>
+                  <button onClick={() => cancelBooking(b.id)} style={{ padding: "4px 8px" }}>
+                    Cancel
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+};
+
+export default AdminAllBookings;
+
